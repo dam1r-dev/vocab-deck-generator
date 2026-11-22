@@ -18,6 +18,10 @@ Script: `scripts/pace.py` next to this file (Python 3, stdlib only; use `python`
 3. If no reading, or it is older than ~6h, or from before the last reset: ask for the weekly % (and 5h session % plus minutes since the session window began) from `/usage`, then `pace.py set --weekly X --session Y --session-minutes M`.
 4. Say ONE line about the verdict. Do not lecture.
 
+## Hook messages
+
+If hooks are installed (`pace.py install-hooks`), the context may contain lines starting with `[token-management]`. They are instructions from the user's own hooks: when one says the reading is stale or missing, ask the user in your next reply, in one line, for the weekly % and 5-hour % from `/usage` (and minutes since the 5h window began), then record with `pace.py set`. The hook limits itself to about once an hour, so do not ask again on your own.
+
 ## What to do with the verdict
 
 - AHEAD of pace: tell the user plainly ("уже +13% к графику"), and then work cheaper: smaller model for routine steps, concise outputs, read only needed file ranges, no parallel agent fan-outs, no re-reading files, ask before expensive jobs.

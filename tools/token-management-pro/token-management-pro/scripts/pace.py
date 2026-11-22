@@ -5,6 +5,8 @@ Claude cannot see real limits, so you record readings from /usage:
   pace.py init --reset-weekday 3 --reset-hour 14      # weekday: 0=Mon..6=Sun, local time
   pace.py set --weekly 23 [--session 40 --session-minutes 75]
   pace.py status [--brief]
+  pace.py nudge            # for the UserPromptSubmit hook: asks for a fresh reading when stale
+  pace.py install-hooks    # adds SessionStart + UserPromptSubmit hooks to ~/.claude/settings.json
 Data lives in ~/.claude/token-management/state.json
 """
 import argparse, json, os, sys
@@ -113,6 +115,67 @@ def cmd_status(a, s):
     print("\n".join(lines[:2] if a.brief and "AHEAD" not in verdict and "BEHIND" not in verdict else lines))
 
 
+NUDGE_STALE_MIN = 90    # reading older than this -> ask for a new one
+NUDGE_COOLDOWN_MIN = 60  # ...but not more often than this
+
+
+def cmd_nudge(a, s):
+    """Hook output goes into Claude's context. Print only when something is worth saying."""
+    now = datetime.now()
+    if "reset_weekday" not in s:
+        msg = "[token-management] Not configured. Ask the user for the weekly reset day/hour and run pace.py init (see token-management-pro skill)."
+    else:
+        last = s.get("last")
+        stale = (not last) or (now - datetime.fromisoformat(last["ts"])).total_seconds() / 60 > NUDGE_STALE_MIN
+        if not stale:
+            return
+        age = "no reading yet" if not last else "last reading %d min old" % ((now - datetime.fromisoformat(last["ts"])).total_seconds() // 60)
+        msg = ("[token-management] %s. In your next reply, briefly ask the user (one line, Russian) for the numbers from /usage: "
+               "weekly %% used and 5-hour %% used (and minutes since the 5h window began), then record them with pace.py set." % age)
+    cd = s.get("last_nudge")
+    if cd and (now - datetime.fromisoformat(cd)).total_seconds() / 60 < NUDGE_COOLDOWN_MIN:
+        return
+    s["last_nudge"] = now.isoformat(timespec="minutes")
+    save(s)
+    print(msg)
+
+
+def cmd_install_hooks(a, s):
+    path = os.path.join(os.path.expanduser("~"), ".claude", "settings.json")
+    script = os.path.abspath(__file__)
+    py = "python" if os.name == "nt" else "python3"
+
+    def cmd(sub):
+        return '%s "%s" %s' % (py, script, sub)
+    try:
+        with open(path, encoding="utf-8") as f:
+            cfg = json.load(f)
+    except FileNotFoundError:
+        cfg = {}
+    except ValueError:
+        sys.exit("settings.json is not valid JSON, refusing to touch it: " + path)
+    changed = False
+    hooks = cfg.setdefault("hooks", {})
+    for event, sub in (("SessionStart", "status --brief"), ("UserPromptSubmit", "nudge")):
+        groups = hooks.setdefault(event, [])
+        if any("pace.py" in h.get("command", "") for g in groups for h in g.get("hooks", [])):
+            print("skip %s: already installed" % event)
+            continue
+        groups.append({"hooks": [{"type": "command", "command": cmd(sub)}]})
+        changed = True
+        print("added %s hook: %s" % (event, cmd(sub)))
+    if not changed:
+        print("nothing to do, settings.json untouched")
+        return
+    if os.path.exists(path):
+        import shutil
+        shutil.copy2(path, path + ".bak")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2, ensure_ascii=False)
+    print("settings saved (backup: settings.json.bak). Restart Claude Code.")
+
+
 def main():
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -126,8 +189,10 @@ def main():
     st.add_argument("--session-minutes", type=float, default=0)
     q = sub.add_parser("status")
     q.add_argument("--brief", action="store_true")
+    sub.add_parser("nudge")
+    sub.add_parser("install-hooks")
     a = p.parse_args()
-    {"init": cmd_init, "set": cmd_set, "status": cmd_status}[a.cmd](a, load())
+    {"init": cmd_init, "set": cmd_set, "status": cmd_status, "nudge": cmd_nudge, "install-hooks": cmd_install_hooks}[a.cmd](a, load())
 
 
 if __name__ == "__main__":

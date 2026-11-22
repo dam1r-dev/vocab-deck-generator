@@ -20,4 +20,7 @@ else {
     [System.IO.File]::WriteAllText($Md, $new, (New-Object System.Text.UTF8Encoding($false)))
     Write-Host "[ok] block added to $Md"
 }
-Write-Host "Next: restart Claude Code, then run: python `"$Target\scripts\pace.py`" init --reset-weekday N --reset-hour H"
+Write-Host "Next steps (run from the INSTALLED copy):"
+Write-Host "  python `"$Target\scripts\pace.py`" init --reset-weekday N --reset-hour H"
+Write-Host "  python `"$Target\scripts\pace.py`" install-hooks"
+Write-Host "Then restart Claude Code."
