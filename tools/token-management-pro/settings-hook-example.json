@@ -1,0 +1,11 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "python \"%USERPROFILE%\\.claude\\skills\\token-management-pro\\scripts\\pace.py\" status --brief" }
+        ]
+      }
+    ]
+  }
+}
